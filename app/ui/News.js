@@ -97,7 +97,7 @@ function attempt(method, url, body, binary, connectMs, totalMs, cb) {
     }
 }
 
-// Direct first, then the relay if the site doesn't answer; a site that just failed goes to the
+// Direct first, then the relay if the site doesn't answer or refuses; a site that just failed goes to the
 // relay at once, with the direct way as the fallback.
 function exchange(method, url, body, binary, cb) {
     var route = relayRoute(url);
@@ -112,7 +112,8 @@ function exchange(method, url, body, binary, cb) {
         });
     } else {
         direct(function (xhr, status) {
-            if (status !== 0) return cb(xhr, status);
+            // 403 and 451 are how some sites turn away readers from certain regions.
+            if (status !== 0 && status !== 403 && status !== 451) return cb(xhr, status);
             blocked[route.host] = Date.now();
             relayed(cb);
         });
@@ -413,6 +414,9 @@ function saveArticleCache(id, art) { put(cacheUrl("art-" + id + ".json"), JSON.s
 
 // Download a JPEG/PNG/GIF into the cache (the tablet's Qt has no WebP decoder).
 function downloadImage(url, id, cb) {
+    // NPR's image service converts to whatever format its address names, usually WebP.
+    if (/^https:\/\/npr\.brightspotcdn\.com\//i.test(url || ""))
+        url = url.replace("/format/webp/", "/format/jpeg/");
     if (!url || /\.webp(\?|$)/i.test(url)) return cb(false);
     exchange("GET", url, null, true, function (xhr, status) {
         if (status !== 200) return cb(false);
