@@ -20,6 +20,7 @@ An AppLoad news reader for the reMarkable Paper Pro, with Chinese and English so
   - English：BBC World / Tech / Business、Guardian、NPR、Al Jazeera
   - 中文：BBC 中文（自动转简体）、德国之声、纽约时报中文网、爱范儿
 - **离线优先**：点「更新」把当前语言所有来源的列表、全文和配图一次下载到设备上，之后阅读不联网。第一次打开时自动下载。超过 14 天的缓存自动清理。
+- **中转（可选）**：来源连不上时，自动改走你自己的服务器，见 [tools/relay](tools/relay/README.md)
 - **长按翻译（英文文章）**
   - 用笔或手指长按单词：离线英汉词典（[ECDICT](https://github.com/skywind3000/ECDICT)，约 11 万词），显示音标、释义、考试标签，变形词同时给出原形（went → go）
   - 长按后拖动：选中短语，在线翻译
@@ -80,6 +81,7 @@ rmnews is an [AppLoad](https://github.com/asivery/rm-appload) app for the reMark
 
 - **Sources**: English and Chinese news.
 - **Offline first**: "Update" downloads feeds, full articles and pictures, so reading needs no network.
+- **Relay (optional)**: sources your network blocks can go through your own server; see [tools/relay](tools/relay/README.md).
 - **Pictures**: shown in color.
 - **Long-press lookup** in English articles: offline ECDICT dictionary for single words; online translation for phrases and sentences.
 - **Bilingual view**: paragraph-by-paragraph Chinese translation.

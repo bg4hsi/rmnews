@@ -27,31 +27,106 @@ var dataDir = "file:///home/root/.local/share/rmnews/";
 
 // ---------------------------------------------------------------- http
 
-function request(method, url, body, cb) {
+// Some networks (mainland China) cut off or stall most of these sources. When a site can't be
+// reached directly, the request goes through the owner's relay (tools/relay). Its address, with
+// the access token, is in relay.txt in the data folder; without that file everything is direct.
+// Each name covers its subdomains. Keep in step with SITES in tools/relay/relay.py.
+var RELAYED = ["bbc.co.uk", "bbc.com", "bbci.co.uk", "bbcimg.co.uk", "theguardian.com", "guim.co.uk",
+               "npr.org", "npr.brightspotcdn.com", "aljazeera.com", "dw.com", "nytimes.com", "nyt.com",
+               "translate.googleapis.com"];
+var relay = "";                     // "https://example.com/lightread/rm/<token>/"
+var blocked = {};                   // host -> when it last failed directly
+var BLOCKED_MS = 30 * 60000;        // how long to go straight to the relay after that
+var CONNECT_MS = 8000;              // for a direct answer to begin
+var TOTAL_MS = 25000;               // for it to finish
+var RELAY_MS = 45000;
+var startTimer = null;              // set by main.qml: (ms, cb) -> function that cancels it
+
+function loadRelay(cb) {
+    get(dataDir + "relay.txt", function (err, text) {
+        var t = err ? "" : text.trim();
+        relay = /^https?:\/\/\S+$/.test(t) ? t.replace(/\/*$/, "/") : "";
+        cb();
+    });
+}
+
+// { host, url } of the relayed address, or null if this address is never relayed.
+function relayRoute(url) {
+    var m = /^https?:\/\/([a-z0-9.-]+)(\/[^#]*)?(?:#.*)?$/i.exec(url);
+    if (!relay || !m) return null;
+    var host = m[1].toLowerCase();
+    for (var i = 0; i < RELAYED.length; i++)
+        if (host === RELAYED[i] || host.slice(-RELAYED[i].length - 1) === "." + RELAYED[i])
+            return { host: host, url: relay + host + (m[2] || "/") };
+    return null;
+}
+
+// One request. cb(xhr, status); status 0 means no answer (which is also what file:// reports).
+function attempt(method, url, body, binary, connectMs, totalMs, cb) {
     var xhr = new XMLHttpRequest();
     var done = false;
-    function finish(err, text) {
+    var cancels = [];
+    function finish(status) {
         if (done) return;
         done = true;
-        cb(err, text);
+        cancels.forEach(function (c) { c(); });
+        cb(xhr, status);
+    }
+    function giveUp() {
+        if (done) return;
+        finish(0);
+        try { xhr.abort(); } catch (e) { }
     }
     xhr.onreadystatechange = function () {
-        if (xhr.readyState !== XMLHttpRequest.DONE) return;
-        // file:// reads report status 0 on success.
-        if ((xhr.status >= 200 && xhr.status < 300) || (xhr.status === 0 && xhr.responseText))
-            finish(null, xhr.responseText);
-        else
-            finish("HTTP " + xhr.status, null);
+        if (xhr.readyState === XMLHttpRequest.DONE) finish(xhr.status);
     };
     try {
         xhr.open(method, url);
+        if (binary) xhr.responseType = "arraybuffer";
         if (body !== null)
             xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8");
+        if (startTimer && /^http/i.test(url)) {
+            if (connectMs < totalMs) cancels.push(startTimer(connectMs, function () {
+                if (xhr.readyState < XMLHttpRequest.HEADERS_RECEIVED) giveUp();
+            }));
+            cancels.push(startTimer(totalMs, giveUp));
+        }
         xhr.send(body);
     } catch (e) {
-        finish(String(e), null);
+        finish(0);
     }
-    return xhr;
+}
+
+// Direct first, then the relay if the site doesn't answer; a site that just failed goes to the
+// relay at once, with the direct way as the fallback.
+function exchange(method, url, body, binary, cb) {
+    var route = relayRoute(url);
+    if (!route) return attempt(method, url, body, binary, TOTAL_MS, RELAY_MS, cb);
+    function direct(then) { attempt(method, url, body, binary, CONNECT_MS, TOTAL_MS, then); }
+    function relayed(then) { attempt(method, route.url, body, binary, RELAY_MS, RELAY_MS, then); }
+    if (Date.now() - (blocked[route.host] || 0) < BLOCKED_MS) {
+        relayed(function (xhr, status) {
+            if (status > 0 && status < 500) return cb(xhr, status);
+            delete blocked[route.host];
+            direct(cb);
+        });
+    } else {
+        direct(function (xhr, status) {
+            if (status !== 0) return cb(xhr, status);
+            blocked[route.host] = Date.now();
+            relayed(cb);
+        });
+    }
+}
+
+function request(method, url, body, cb) {
+    exchange(method, url, body, false, function (xhr, status) {
+        // file:// reads report status 0 on success.
+        if ((status >= 200 && status < 300) || (status === 0 && /^file:/.test(url) && xhr.responseText))
+            cb(null, xhr.responseText);
+        else
+            cb("HTTP " + status, null);
+    });
 }
 
 function get(url, cb) { return request("GET", url, null, cb); }
@@ -339,21 +414,18 @@ function saveArticleCache(id, art) { put(cacheUrl("art-" + id + ".json"), JSON.s
 // Download a JPEG/PNG/GIF into the cache (the tablet's Qt has no WebP decoder).
 function downloadImage(url, id, cb) {
     if (!url || /\.webp(\?|$)/i.test(url)) return cb(false);
-    var xhr = new XMLHttpRequest();
-    xhr.responseType = "arraybuffer";
-    xhr.onreadystatechange = function () {
-        if (xhr.readyState !== XMLHttpRequest.DONE) return;
+    exchange("GET", url, null, true, function (xhr, status) {
+        if (status !== 200) return cb(false);
         var type = xhr.getResponseHeader("Content-Type") || "";
         var buf = xhr.response;
-        if (xhr.status !== 200 || !buf || buf.byteLength < 500 || /webp|avif/i.test(type)) return cb(false);
+        if (!buf || buf.byteLength < 500 || /webp|avif/i.test(type)) return cb(false);
         try {
             var w = new XMLHttpRequest();
             w.open("PUT", imageUrl(id));
             w.send(buf);
             cb(true);
         } catch (e) { cb(false); }
-    };
-    try { xhr.open("GET", url); xhr.send(); } catch (e) { cb(false); }
+    });
 }
 
 // Fetch one source's feed plus every article and picture not yet cached.

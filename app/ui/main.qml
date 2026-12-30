@@ -83,7 +83,14 @@ Rectangle {
         if (typeof rmnewsDataDir !== "undefined") Opds.libraryDir = rmnewsDataDir + "library/";
         News.get(News.dataDir + "debug", function (err) { debugEnabled = !err; });
         News.loadVocab(function (v) { vocabList = v.slice(); });
-        News.loadState(function (s) {
+        News.startTimer = function (ms, cb) {
+            var t = timerComponent.createObject(root, { interval: ms });
+            t.triggered.connect(cb);
+            t.start();
+            return function () { t.stop(); t.destroy(); };
+        };
+        // The relay's address first: showing a source may start downloading.
+        News.loadRelay(function () { News.loadState(function (s) {
             if (stateLoaded) return;
             stateLoaded = true;
             if (s.lang === "en" || s.lang === "zh") lang = s.lang;
@@ -92,8 +99,9 @@ Rectangle {
             if (s.bilingual !== undefined) bilingual = s.bilingual;
             if (s.tool === "highlight" || s.tool === "erase") tool = s.tool;
             showSource();
-        });
+        }); });
     }
+    Component { id: timerComponent; Timer { } }
 
     // If reading the state file never answers, start with defaults.
     property bool stateLoaded: false

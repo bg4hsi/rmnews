@@ -1,0 +1,24 @@
+[Unit]
+Description=rmnews relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/rmnews-relay/relay.py
+Environment=PORT=8788
+# TOKEN=... ; root-only file, see README.md
+EnvironmentFile=/etc/rmnews-relay.env
+DynamicUser=yes
+Restart=always
+RestartSec=3
+MemoryMax=300M
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

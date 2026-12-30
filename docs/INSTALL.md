@@ -206,7 +206,7 @@ ssh remarkable /home/root/xovi/start
 直接重启设备（长按电源键），就会回到原厂系统。然后检查 AppLoad 是否支持当前固件。
 
 **新闻加载失败**
-应用需要能访问 BBC、Guardian 等境外网站。设备通过 Wi-Fi 上网，请确认网络能访问这些站点。
+应用需要能访问 BBC、Guardian 等境外网站。设备通过 Wi-Fi 上网，请确认网络能访问这些站点；如果访问不了，可以用自己的服务器中转，见 [tools/relay](../tools/relay/README.md)。
 
 **数据位置**
 
@@ -214,6 +214,7 @@ ssh remarkable /home/root/xovi/start
 |---|---|
 | `/home/root/xovi/exthome/appload/rmnews/` | 应用和离线词典 |
 | `/home/root/.local/share/rmnews/state.json` | 设置（语言、来源、字号等） |
+| `/home/root/.local/share/rmnews/relay.txt` | 中转地址和密钥（可选） |
 | `/home/root/.local/share/rmnews/cache/` | 新闻列表、正文、配图、批注 |
 | `/home/root/.local/share/rmnews/vocab.json` / `vocab.tsv` | 生词本；`vocab.tsv` 可以导入 Anki，用 `scp remarkable:/home/root/.local/share/rmnews/vocab.tsv .` 取到电脑上 |
 
